@@ -22,6 +22,12 @@
 #include "dm4310_drv.hpp"
 #include "iwdg.h"
 #include "math.h"
+
+#include "gm6020_drv.hpp"
+#include "rm3508_drv.hpp"
+#include "pid.hpp"
+#include "DT7.hpp"
+
 /* Private macro -------------------------------------------------------------*/
 /* Private constants ---------------------------------------------------------*/
 /* Private types -------------------------------------------------------------*/
@@ -77,3 +83,4 @@ void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size) {
     HAL_UARTEx_ReceiveToIdle_DMA(&huart3, rx_buf, kRxBufLen);
   }
 }
+
