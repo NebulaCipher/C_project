@@ -2,6 +2,10 @@
 #define __DM4310_DRV_H__
 #include "system_user.hpp"
 
+#ifdef __cplusplus
+#include <cstdint>
+#endif
+
 #define MIT_MODE 0x000
 #define POS_MODE 0x100
 #define SPEED_MODE 0x200
@@ -60,5 +64,34 @@ extern uint32_t FloatTohex(float HEX);              // 浮点数到十六进制�
 
 extern float uint_to_float(int x_int, float x_min, float x_max, int bits);
 extern int float_to_uint(float x_float, float x_min, float x_max, int bits);
+
+#ifdef __cplusplus
+namespace hello_world {
+namespace drivers {
+
+class DM4310Drv {
+public:
+  DM4310Drv(CAN_HandleTypeDef *hcan, uint16_t motor_id);
+
+  void enable(bool en);
+  void setMIT_PID(float kp, float ki, float kd);
+  void setCurrentLimit(float current_limit_ma);
+  void setTargetAngleDeg(double deg);
+  void update(double dt, bool emergency_stop = false);
+
+private:
+  CAN_HandleTypeDef *hcan_;
+  uint16_t motor_id_;
+  Joint_Motor_t motor_;
+  bool enabled_;
+  float target_angle_deg_;
+  float kp_;
+  float kd_;
+  float current_limit_ma_;
+};
+
+} // namespace drivers
+} // namespace hello_world
+#endif
 
 #endif /* __DM4310_DRV_H__ */

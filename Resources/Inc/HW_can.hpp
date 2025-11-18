@@ -27,4 +27,11 @@ bool HW_CAN_GetLastFeedback(uint16_t tx_id, MotorFeed &out);
 
 void CAN_Send_Msg(CAN_HandleTypeDef *hcan, uint8_t *msg, uint32_t id, uint8_t len);
 
+// 发送数据到 CAN（用于板载通信）
+void CAN_Send_Data(CAN_HandleTypeDef* hcan, uint16_t ID, int16_t* data, uint8_t length);
+void CAN_Send_Data(CAN_HandleTypeDef* hcan, uint16_t ID, uint8_t* data, uint8_t length);
+
+// 板载通信更新（用于更新姿态）
+void BoardComm_Update(uint16_t can_id, double &gimbal_yaw);
+
 #endif // HW_CAN_HPP_

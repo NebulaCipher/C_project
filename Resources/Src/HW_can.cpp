@@ -7,6 +7,17 @@
 #include "HW_can.hpp"
 #include "dm4310_drv.hpp"
 #include <cstring>
+#include <map>
+
+// CAN 接收消息结构体
+struct CAN_Rx_Msg {
+    CAN_RxHeaderTypeDef header;
+    uint8_t data[8];
+    uint8_t length;
+};
+
+// 全局的CAN消息映射
+static std::map<uint16_t, CAN_Rx_Msg*> g_can_rx_msgs_map;
 
 // ---------------- Motor Feedback Cache ---------------- //
 static MotorFeed motor_feedback[32];   // 可存最多 32 个电机
@@ -59,6 +70,7 @@ void CanFilter_Init(CAN_HandleTypeDef *hcan)
 // ---------------- Save Received Motor Feedback ---------------- //
 void HW_CAN_RxParse(CAN_HandleTypeDef *hcan, CAN_RxHeaderTypeDef *header, uint8_t data[8])
 {
+    // 更新电机反馈
     MotorFeed mf;
     mf.id = header->StdId;
     mf.angle   = (int16_t)((data[0] << 8) | data[1]);
@@ -72,6 +84,15 @@ void HW_CAN_RxParse(CAN_HandleTypeDef *hcan, CAN_RxHeaderTypeDef *header, uint8_
             break;
         }
     }
+
+    // 更新通用CAN消息映射
+    if (g_can_rx_msgs_map.find(header->StdId) == g_can_rx_msgs_map.end()) {
+        g_can_rx_msgs_map[header->StdId] = new CAN_Rx_Msg();
+    }
+    CAN_Rx_Msg* msg = g_can_rx_msgs_map[header->StdId];
+    msg->header = *header;
+    memcpy(msg->data, data, 8);
+    msg->length = header->DLC;
 }
 
 // ---------------- Retrieve Latest Feedback ---------------- //
@@ -134,4 +155,30 @@ void CAN_Send_Msg(CAN_HandleTypeDef *hcan, uint8_t *msg, uint32_t id, uint8_t le
     TxMessageHeader.RTR = CAN_RTR_DATA;
     TxMessageHeader.DLC = len;
     HAL_CAN_AddTxMessage(hcan, &TxMessageHeader, msg, &pTxMailbox);
+}
+
+void CAN_Send_Data(CAN_HandleTypeDef* hcan, uint16_t ID, uint8_t* data, uint8_t length)
+{
+  CAN_TxHeaderTypeDef TxHeader;
+  TxHeader.StdId = ID;
+  TxHeader.IDE   = CAN_ID_STD;
+  TxHeader.RTR   = CAN_RTR_DATA;
+  TxHeader.DLC   = length;
+  uint32_t TxMailbox; // 添加缺失的声明
+  HAL_CAN_AddTxMessage(hcan, &TxHeader, data, &TxMailbox);
+}
+
+void BoardComm_Update(uint16_t can_id, double &gimbal_yaw)
+{
+    if (g_can_rx_msgs_map.count(can_id)) { // 使用正确的全局变量名
+        CAN_Rx_Msg* msg = g_can_rx_msgs_map[can_id];
+        if (msg->length == 8) {
+            int32_t yaw_raw = 0;
+            yaw_raw |= (int32_t)msg->data[0] << 24;
+            yaw_raw |= (int32_t)msg->data[1] << 16;
+            yaw_raw |= (int32_t)msg->data[2] << 8;
+            yaw_raw |= (int32_t)msg->data[3];
+            gimbal_yaw = (double)yaw_raw / 1000.0; // 假设云台发送的角度乘以了1000
+        }
+    }
 }

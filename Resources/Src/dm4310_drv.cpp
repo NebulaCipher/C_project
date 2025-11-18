@@ -221,3 +221,55 @@ void speed_ctrl(CAN_HandleTypeDef *hcan, uint16_t motor_id, float vel) {
 
   CAN_Send_Msg(hcan, data, id, 4);
 }
+
+#ifdef __cplusplus
+#include <cmath>
+
+namespace hello_world {
+namespace drivers {
+
+DM4310Drv::DM4310Drv(CAN_HandleTypeDef *hcan, uint16_t motor_id)
+    : hcan_(hcan), motor_id_(motor_id), enabled_(false), target_angle_deg_(0.0f),
+      kp_(30.0f), kd_(1.0f), current_limit_ma_(10000.0f) {
+  joint_motor_init(&motor_, motor_id_, MIT_MODE);
+}
+
+void DM4310Drv::enable(bool en) {
+  if (en) {
+    enable_motor_mode(hcan_, motor_id_, MIT_MODE);
+  } else {
+    disable_motor_mode(hcan_, motor_id_, MIT_MODE);
+    mit_ctrl(hcan_, motor_id_, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
+  }
+  enabled_ = en;
+}
+
+void DM4310Drv::setMIT_PID(float kp, float /*ki*/, float kd) {
+  kp_ = kp;
+  kd_ = kd;
+}
+
+void DM4310Drv::setCurrentLimit(float current_limit_ma) {
+  current_limit_ma_ = current_limit_ma;
+}
+
+void DM4310Drv::setTargetAngleDeg(double deg) {
+  while (deg > 180.0) deg -= 360.0;
+  while (deg <= -180.0) deg += 360.0;
+  target_angle_deg_ = static_cast<float>(deg);
+}
+
+void DM4310Drv::update(double /*dt*/, bool emergency_stop) {
+  if (!enabled_ || emergency_stop) {
+    mit_ctrl(hcan_, motor_id_, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
+    return;
+  }
+
+  float target_rad = target_angle_deg_ * static_cast<float>(M_PI / 180.0);
+  mit_ctrl(hcan_, motor_id_, target_rad, 0.0f, kp_, kd_, 0.0f);
+}
+
+} // namespace drivers
+} // namespace hello_world
+
+#endif

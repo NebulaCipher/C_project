@@ -31,9 +31,11 @@ void GM6020Drv::enable(bool en) {
 bool GM6020Drv::isEnabled() const { return enabled_; }
 
 void GM6020Drv::setTargetAngleDeg(double deg) {
-  // normalize to [-180,180]
-  while (deg > 180.0) deg -= 360.0;
-  while (deg <= -180.0) deg += 360.0;
+  // 归一化到 [0, 360)
+  deg = fmod(deg, 360.0);
+  if (deg < 0) {
+    deg += 360.0;
+  }
   target_angle_deg_ = deg;
 }
 
@@ -55,10 +57,19 @@ void GM6020Drv::update(double dt, bool emergency_stop) {
   }
 
   // position control: target_angle_deg_ vs current angle
-  double cur_deg = rawToDeg(last_angle_raw_);
+  double cur_deg = rawToDeg(last_angle_raw_); // 当前角度 [0, 360)
 
-  // compute PID -> returns current (mA) command
-  double cur_cmd = pos_pid_.calc(target_angle_deg_, cur_deg, dt);
+  // 计算最短路径误差
+  double error_deg = target_angle_deg_ - cur_deg;
+  if (error_deg > 180.0) {
+    error_deg -= 360.0;
+  } else if (error_deg < -180.0) {
+    error_deg += 360.0;
+  }
+
+  // PID 计算现在基于误差，而不是绝对位置
+  // 注意：PID控制器的calcError版本接受误差作为输入
+  double cur_cmd = pos_pid_.calcError(error_deg, dt);
 
   // saturate by current limit
   if (std::abs(cur_cmd) > current_limit_mA_) {
@@ -87,17 +98,18 @@ void GM6020Drv::setCurrentLimit(int16_t mA) {
 }
 
 double GM6020Drv::rawToDeg(int16_t raw) const {
-  // 假定编码器范围 0..8191 mapping to 0..360.
-  // 转换为 -180..+180 方便位置控制
+  // 编码器范围 0..8191 映射到 0..360.
   const double counts = 8192.0;
   double deg = (static_cast<double>(raw) / counts) * 360.0;
-  if (deg > 180.0) deg -= 360.0;
   return deg;
 }
 
 int16_t GM6020Drv::degToRaw(double deg) const {
-  while (deg > 180.0) deg -= 360.0;
-  while (deg <= -180.0) deg += 360.0;
-  double counts = (deg + 180.0) / 360.0 * 8192.0;
+  // 归一化到 [0, 360)
+  deg = fmod(deg, 360.0);
+  if (deg < 0) {
+    deg += 360.0;
+  }
+  double counts = deg / 360.0 * 8192.0;
   return static_cast<int16_t>(std::round(counts)) & 0x1FFF;
 }
